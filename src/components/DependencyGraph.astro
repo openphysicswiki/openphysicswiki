@@ -11,8 +11,10 @@ interface Props {
   compact?: boolean;
   /** Size nodes by how much of the map depends on them (field maps). */
   sizeByImportance?: boolean;
+  /** Zoom buttons, Ctrl/⌘ + wheel or pinch to zoom, drag to pan (field maps). */
+  zoomable?: boolean;
 }
-const { graph, visible, label, compact = false, sizeByImportance = false } = Astro.props;
+const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false } = Astro.props;
 const layout = layoutGraph(graph, visible, compact, sizeByImportance);
 const data = {
   dependencies: Object.fromEntries(layout.nodes.map((node) => [node.slug, node.dependencies.filter((id) => visible.has(id))])),
@@ -26,14 +28,26 @@ const graphId = `graph-${crypto.randomUUID()}`;
     <span>The dependency graph will appear when the first entry is added.</span>
   </div>
 ) : (
-  <div class:list={["dependency-graph", { compact }]} data-dependency-graph>
+  <div class:list={["dependency-graph", { compact }]} data-dependency-graph data-zoomable={zoomable ? "" : undefined}>
     <div class="graph-toolbar">
-      <p id={`${graphId}-help`}>Prerequisites → results. Scroll sideways; hover or focus a node to trace its chain.</p>
-      <button type="button" class="graph-reset" hidden>Clear highlight</button>
+      <p id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Zoom with the buttons or Ctrl/⌘ + scroll, drag to pan; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
+      <div class="graph-actions">
+        {zoomable && (
+          <div class="graph-zoom" role="group" aria-label="Zoom">
+            <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+            <span class="zoom-level" aria-live="polite" data-zoom-level>100%</span>
+            <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+            <button type="button" data-zoom="fit">Fit</button>
+            <button type="button" data-zoom="reset">Reset</button>
+          </div>
+        )}
+        <button type="button" class="graph-reset" hidden>Clear highlight</button>
+      </div>
     </div>
     <div class="graph-scroll" tabindex="0" role="region" aria-label={`${label}. Scroll horizontally for the full map.`}>
       <svg
         class="graph-svg"
+        data-width={layout.width}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         style={`min-width: ${layout.width}px`}
         role="group"
@@ -143,13 +157,92 @@ const graphId = `graph-${crypto.randomUUID()}`;
       if (!container.contains(event.relatedTarget as Node | null)) clear();
     });
     reset?.addEventListener("click", clear);
+    if (container.hasAttribute("data-zoomable")) setUpZoom(container);
   });
+
+  /** Zoom scales the SVG's width; the scroll box pans. Scale 1 is the layout's natural size. */
+  function setUpZoom(container: HTMLElement) {
+    const scroller = container.querySelector<HTMLElement>(".graph-scroll")!;
+    const svg = container.querySelector<SVGSVGElement>(".graph-svg")!;
+    const level = container.querySelector<HTMLElement>("[data-zoom-level]");
+    const natural = Number(svg.dataset.width);
+    const MIN = 0.2, MAX = 3, STEP = 1.25;
+    let scale = 1;
+
+    const fitScale = () => Math.min(1, scroller.clientWidth / natural);
+    // Keep the point at (anchorX, anchorY), relative to the scroll box, still while scaling.
+    const zoomTo = (next: number, anchorX = scroller.clientWidth / 2, anchorY = scroller.clientHeight / 2) => {
+      next = Math.min(MAX, Math.max(MIN, next));
+      const fx = (scroller.scrollLeft + anchorX) / svg.clientWidth;
+      const fy = (scroller.scrollTop + anchorY) / svg.clientHeight;
+      scale = next;
+      svg.style.width = `${natural * scale}px`;
+      svg.style.minWidth = "0";
+      container.classList.toggle("is-zoomed", natural * scale > scroller.clientWidth + 1);
+      scroller.scrollLeft = fx * svg.clientWidth - anchorX;
+      scroller.scrollTop = fy * svg.clientHeight - anchorY;
+      if (level) level.textContent = `${Math.round(scale * 100)}%`;
+    };
+
+    // Back to the page's own sizing (fills the width, natural size at least).
+    const resetZoom = () => {
+      scale = 1;
+      svg.style.width = "";
+      svg.style.minWidth = "";
+      container.classList.remove("is-zoomed");
+      if (level) level.textContent = "100%";
+    };
+
+    container.querySelector(".graph-zoom")?.addEventListener("click", (event) => {
+      const action = (event.target as Element).closest<HTMLButtonElement>("button[data-zoom]")?.dataset.zoom;
+      if (action === "in") zoomTo(scale * STEP);
+      else if (action === "out") zoomTo(scale / STEP);
+      else if (action === "fit") zoomTo(fitScale());
+      else if (action === "reset") resetZoom();
+    });
+
+    // Ctrl/⌘ + wheel, and trackpad pinch (sent as a ctrl wheel), zoom around the pointer.
+    scroller.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const box = scroller.getBoundingClientRect();
+      zoomTo(scale * Math.exp(-event.deltaY * 0.0025), event.clientX - box.left, event.clientY - box.top);
+    }, { passive: false });
+
+    // Drag the background to pan; nodes keep their links.
+    let drag: { x: number; y: number; left: number; top: number } | null = null;
+    scroller.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || (event.target as Element).closest(".graph-node")) return;
+      // Leave the scrollbars alone.
+      if (event.offsetX > scroller.clientWidth || event.offsetY > scroller.clientHeight) return;
+      drag = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
+      scroller.setPointerCapture(event.pointerId);
+      scroller.classList.add("is-panning");
+    });
+    scroller.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      scroller.scrollLeft = drag.left - (event.clientX - drag.x);
+      scroller.scrollTop = drag.top - (event.clientY - drag.y);
+    });
+    const endDrag = () => { drag = null; scroller.classList.remove("is-panning"); };
+    scroller.addEventListener("pointerup", endDrag);
+    scroller.addEventListener("pointercancel", endDrag);
+  }
 </script>
 
 <style>
   .dependency-graph { min-width: 0; }
   .graph-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
   .graph-toolbar p { margin: 0; color: var(--muted); font-size: 0.75rem; }
+  .graph-actions { display: flex; flex: none; align-items: center; gap: 0.75rem; }
+  .graph-zoom { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.15rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); }
+  .graph-zoom button { min-width: 1.8rem; border: 0; border-radius: 0.35rem; padding: 0.2rem 0.45rem; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: 0.75rem; }
+  .graph-zoom button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .graph-zoom button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .zoom-level { min-width: 2.8rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; text-align: center; }
+  [data-zoomable] .graph-scroll { cursor: grab; }
+  [data-zoomable] .graph-scroll.is-panning { cursor: grabbing; user-select: none; }
+  .is-zoomed .graph-scroll { max-height: 80vh; overflow: auto; }
   .graph-reset { flex: none; border: 0; padding: 0.25rem; background: transparent; color: var(--accent); cursor: pointer; font: inherit; font-size: 0.72rem; }
   .graph-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--surface); background-image: radial-gradient(color-mix(in srgb, var(--line) 75%, transparent) 0.7px, transparent 0.7px); background-size: 16px 16px; }
   .graph-scroll:focus-visible { outline-offset: 2px; }

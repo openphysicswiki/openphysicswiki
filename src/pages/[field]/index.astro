@@ -79,7 +79,7 @@ const views = frameworksForField(field.slug)
               </div>
               <GraphLegend />
             </div>
-            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance />
+            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable />
           </section>
 
           {view.members.length > 0 && (
