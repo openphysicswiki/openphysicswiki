@@ -30,7 +30,7 @@ const graphId = `graph-${crypto.randomUUID()}`;
 ) : (
   <div class:list={["dependency-graph", { compact }]} data-dependency-graph data-zoomable={zoomable ? "" : undefined}>
     <div class="graph-toolbar">
-      <p id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Zoom with the buttons or Ctrl/⌘ + scroll, drag to pan; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
+      <p id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
       <div class="graph-actions">
         {zoomable && (
           <div class="graph-zoom" role="group" aria-label="Zoom">
@@ -44,12 +44,13 @@ const graphId = `graph-${crypto.randomUUID()}`;
         <button type="button" class="graph-reset" hidden>Clear highlight</button>
       </div>
     </div>
-    <div class="graph-scroll" tabindex="0" role="region" aria-label={`${label}. Scroll horizontally for the full map.`}>
+    <div class="graph-scroll" style={zoomable ? `max-height: ${Math.ceil(layout.height)}px` : undefined} tabindex="0" role="region" aria-label={`${label}. Scroll horizontally for the full map.`}>
       <svg
         class="graph-svg"
         data-width={layout.width}
+        data-height={layout.height}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
-        style={`min-width: ${layout.width}px`}
+        style={zoomable ? undefined : `min-width: ${layout.width}px`}
         role="group"
         aria-label={label}
         aria-describedby={`${graphId}-help`}
@@ -160,73 +161,109 @@ const graphId = `graph-${crypto.randomUUID()}`;
     if (container.hasAttribute("data-zoomable")) setUpZoom(container);
   });
 
-  /** Zoom scales the SVG's width; the scroll box pans. Scale 1 is the layout's natural size. */
+  /**
+   * The box keeps its size; zoom and pan change which part of the map the SVG's viewBox shows.
+   * Scale 1 is the layout's natural size (1 map unit = 1 CSS pixel).
+   */
   function setUpZoom(container: HTMLElement) {
-    const scroller = container.querySelector<HTMLElement>(".graph-scroll")!;
+    const box = container.querySelector<HTMLElement>(".graph-scroll")!;
     const svg = container.querySelector<SVGSVGElement>(".graph-svg")!;
     const level = container.querySelector<HTMLElement>("[data-zoom-level]");
-    const natural = Number(svg.dataset.width);
-    const MIN = 0.2, MAX = 3, STEP = 1.25;
-    let scale = 1;
+    const mapW = Number(svg.dataset.width), mapH = Number(svg.dataset.height);
+    const MIN = 0.15, MAX = 3, STEP = 1.25, START_MIN = 0.6;
+    let scale = 1, x = 0, y = 0; // x, y: map point at the box's top-left corner
+    let started = false;
 
-    const fitScale = () => Math.min(1, scroller.clientWidth / natural);
-    // Keep the point at (anchorX, anchorY), relative to the scroll box, still while scaling.
-    const zoomTo = (next: number, anchorX = scroller.clientWidth / 2, anchorY = scroller.clientHeight / 2) => {
-      next = Math.min(MAX, Math.max(MIN, next));
-      const fx = (scroller.scrollLeft + anchorX) / svg.clientWidth;
-      const fy = (scroller.scrollTop + anchorY) / svg.clientHeight;
-      scale = next;
-      svg.style.width = `${natural * scale}px`;
-      svg.style.minWidth = "0";
-      container.classList.toggle("is-zoomed", natural * scale > scroller.clientWidth + 1);
-      scroller.scrollLeft = fx * svg.clientWidth - anchorX;
-      scroller.scrollTop = fy * svg.clientHeight - anchorY;
+    const size = () => ({ w: box.clientWidth, h: box.clientHeight });
+    const render = () => {
+      const { w, h } = size();
+      if (!w || !h) return; // hidden view; set up when first shown
+      const viewW = w / scale, viewH = h / scale;
+      // Keep part of the map in view.
+      const margin = 80 / scale;
+      x = Math.min(mapW - margin, Math.max(margin - viewW, x));
+      y = Math.min(mapH - margin, Math.max(margin - viewH, y));
+      svg.setAttribute("viewBox", `${x} ${y} ${viewW} ${viewH}`);
       if (level) level.textContent = `${Math.round(scale * 100)}%`;
     };
-
-    // Back to the page's own sizing (fills the width, natural size at least).
-    const resetZoom = () => {
-      scale = 1;
-      svg.style.width = "";
-      svg.style.minWidth = "";
-      container.classList.remove("is-zoomed");
-      if (level) level.textContent = "100%";
+    const fit = () => {
+      const { w, h } = size();
+      scale = Math.min(w / mapW, h / mapH);
+      x = (mapW - w / scale) / 2;
+      y = (mapH - h / scale) / 2;
+      render();
+    };
+    // Start: readable size, foundations (the left edge) in view, vertically centred.
+    const start = () => {
+      const { w, h } = size();
+      if (!w || !h) return;
+      started = true;
+      scale = Math.min(1, Math.max(START_MIN, Math.min(w / mapW, h / mapH)));
+      x = Math.min(0, (mapW - w / scale) / 2);
+      y = (mapH - h / scale) / 2;
+      render();
+    };
+    // Scale around a point of the box (px), which stays under the pointer.
+    const zoomTo = (next: number, px = size().w / 2, py = size().h / 2) => {
+      next = Math.min(MAX, Math.max(MIN, next));
+      const mx = x + px / scale, my = y + py / scale;
+      scale = next;
+      x = mx - px / scale;
+      y = my - py / scale;
+      render();
     };
 
     container.querySelector(".graph-zoom")?.addEventListener("click", (event) => {
       const action = (event.target as Element).closest<HTMLButtonElement>("button[data-zoom]")?.dataset.zoom;
       if (action === "in") zoomTo(scale * STEP);
       else if (action === "out") zoomTo(scale / STEP);
-      else if (action === "fit") zoomTo(fitScale());
-      else if (action === "reset") resetZoom();
+      else if (action === "fit") fit();
+      else if (action === "reset") start();
     });
 
-    // Ctrl/⌘ + wheel, and trackpad pinch (sent as a ctrl wheel), zoom around the pointer.
-    scroller.addEventListener("wheel", (event) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+    // Scrolling over the map zooms it around the pointer (the page does not scroll). Trackpad
+    // pinch arrives as a ctrl wheel with small deltas; line-based wheels report lines, not pixels.
+    box.addEventListener("wheel", (event) => {
       event.preventDefault();
-      const box = scroller.getBoundingClientRect();
-      zoomTo(scale * Math.exp(-event.deltaY * 0.0025), event.clientX - box.left, event.clientY - box.top);
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1);
+      const rate = event.ctrlKey ? 0.01 : 0.0015;
+      const rect = box.getBoundingClientRect();
+      zoomTo(scale * Math.exp(-pixels * rate), event.clientX - rect.left, event.clientY - rect.top);
     }, { passive: false });
 
     // Drag the background to pan; nodes keep their links.
-    let drag: { x: number; y: number; left: number; top: number } | null = null;
-    scroller.addEventListener("pointerdown", (event) => {
+    let drag: { px: number; py: number; x: number; y: number } | null = null;
+    box.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || (event.target as Element).closest(".graph-node")) return;
-      // Leave the scrollbars alone.
-      if (event.offsetX > scroller.clientWidth || event.offsetY > scroller.clientHeight) return;
-      drag = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
-      scroller.setPointerCapture(event.pointerId);
-      scroller.classList.add("is-panning");
+      drag = { px: event.clientX, py: event.clientY, x, y };
+      box.setPointerCapture(event.pointerId);
+      box.classList.add("is-panning");
     });
-    scroller.addEventListener("pointermove", (event) => {
+    box.addEventListener("pointermove", (event) => {
       if (!drag) return;
-      scroller.scrollLeft = drag.left - (event.clientX - drag.x);
-      scroller.scrollTop = drag.top - (event.clientY - drag.y);
+      x = drag.x - (event.clientX - drag.px) / scale;
+      y = drag.y - (event.clientY - drag.py) / scale;
+      render();
     });
-    const endDrag = () => { drag = null; scroller.classList.remove("is-panning"); };
-    scroller.addEventListener("pointerup", endDrag);
-    scroller.addEventListener("pointercancel", endDrag);
+    const endDrag = () => { drag = null; box.classList.remove("is-panning"); };
+    box.addEventListener("pointerup", endDrag);
+    box.addEventListener("pointercancel", endDrag);
+
+    // Keyboard: arrows pan, + and − zoom, 0 resets (when the map box has focus).
+    box.addEventListener("keydown", (event) => {
+      const stepPx = 60 / scale;
+      const keys: Record<string, () => void> = {
+        ArrowLeft: () => { x -= stepPx; render(); }, ArrowRight: () => { x += stepPx; render(); },
+        ArrowUp: () => { y -= stepPx; render(); }, ArrowDown: () => { y += stepPx; render(); },
+        "+": () => zoomTo(scale * STEP), "=": () => zoomTo(scale * STEP), "-": () => zoomTo(scale / STEP), "0": start,
+      };
+      if (event.target !== box || !keys[event.key]) return;
+      event.preventDefault();
+      keys[event.key]();
+    });
+
+    // The box changes width with the window, and a hidden view gets its size when shown.
+    new ResizeObserver(() => (started ? render() : start())).observe(box);
   }
 </script>
 
@@ -240,9 +277,9 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .graph-zoom button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
   .graph-zoom button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .zoom-level { min-width: 2.8rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; text-align: center; }
-  [data-zoomable] .graph-scroll { cursor: grab; }
+  [data-zoomable] .graph-scroll { height: clamp(22rem, 70vh, 48rem); overflow: hidden; cursor: grab; touch-action: none; }
   [data-zoomable] .graph-scroll.is-panning { cursor: grabbing; user-select: none; }
-  .is-zoomed .graph-scroll { max-height: 80vh; overflow: auto; }
+  [data-zoomable] .graph-svg { width: 100%; height: 100%; }
   .graph-reset { flex: none; border: 0; padding: 0.25rem; background: transparent; color: var(--accent); cursor: pointer; font: inherit; font-size: 0.72rem; }
   .graph-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--surface); background-image: radial-gradient(color-mix(in srgb, var(--line) 75%, transparent) 0.7px, transparent 0.7px); background-size: 16px 16px; }
   .graph-scroll:focus-visible { outline-offset: 2px; }
