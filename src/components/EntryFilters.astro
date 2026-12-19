@@ -3,8 +3,10 @@ import { ENTRY_TYPES } from "../data/site";
 
 interface Props {
   entries: { type: string }[];
+  /** id of the list these buttons filter. */
+  controls?: string;
 }
-const { entries } = Astro.props;
+const { entries, controls = "entry-list" } = Astro.props;
 const typeCounts = ENTRY_TYPES.map((type) => ({
   ...type,
   count: entries.filter((entry) => entry.type === type.id).length,
@@ -12,11 +14,11 @@ const typeCounts = ENTRY_TYPES.map((type) => ({
 ---
 <div class="entry-filter-bar">
   <div class="entry-filters" role="group" aria-label="Filter entries by type" data-entry-filters>
-    <button class="filter-button filter-all" type="button" data-filter="all" aria-pressed="true" aria-controls="entry-list">
+    <button class="filter-button filter-all" type="button" data-filter="all" aria-pressed="true" aria-controls={controls}>
       All <span class="filter-count">{entries.length}</span>
     </button>
     {typeCounts.map((type) => (
-      <button class:list={["filter-button", `type-${type.id}`]} type="button" data-filter={type.id} aria-pressed="false" aria-controls="entry-list">
+      <button class:list={["filter-button", `type-${type.id}`]} type="button" data-filter={type.id} aria-pressed="false" aria-controls={controls}>
         {type.label}s <span class="filter-count">{type.count}</span>
       </button>
     ))}

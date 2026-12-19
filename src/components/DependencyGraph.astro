@@ -1,6 +1,6 @@
 ---
 import { DependencyGraph } from "../lib/graph";
-import { layoutGraph, wrapTitle } from "../lib/graph-layout";
+import { layoutGraph, titleLineLength, wrapTitle } from "../lib/graph-layout";
 import { entryUrl } from "../lib/entries";
 import { getEntryType } from "../data/site";
 
@@ -9,9 +9,11 @@ interface Props {
   visible: Set<string>;
   label: string;
   compact?: boolean;
+  /** Size nodes by how much of the map depends on them (field maps). */
+  sizeByImportance?: boolean;
 }
-const { graph, visible, label, compact = false } = Astro.props;
-const layout = layoutGraph(graph, visible, compact);
+const { graph, visible, label, compact = false, sizeByImportance = false } = Astro.props;
+const layout = layoutGraph(graph, visible, compact, sizeByImportance);
 const data = {
   dependencies: Object.fromEntries(layout.nodes.map((node) => [node.slug, node.dependencies.filter((id) => visible.has(id))])),
   dependents: Object.fromEntries(layout.nodes.map((node) => [node.slug, [...(graph.dependents.get(node.slug) ?? [])].filter((id) => visible.has(id))])),
@@ -57,13 +59,13 @@ const graphId = `graph-${crypto.randomUUID()}`;
         <g class="graph-nodes">
           {layout.nodes.map((node) => {
             const type = getEntryType(node.type);
-            const lines = wrapTitle(node.title, compact ? 22 : 25);
+            const lines = wrapTitle(node.title, compact ? 22 : titleLineLength(node.width));
             const titleY = lines.length === 1 ? 5 : lines.length === 2 ? -1 : -7;
             return (
               <g transform={`translate(${node.x - node.width / 2} ${node.y - node.height / 2})`}>
               <a
                 href={entryUrl(node)}
-                class:list={["graph-node", `type-${node.type}`]}
+                class:list={["graph-node", `type-${node.type}`, sizeByImportance && `tier-${node.tier}`]}
                 data-node={node.slug}
                 aria-label={`${node.title}, ${type.label}${node.foundational ? ", foundational" : ""}`}
               >
@@ -160,6 +162,10 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .node-title { fill: var(--text); font-family: var(--font-sans); font-size: 12.5px; font-weight: 610; pointer-events: none; }
   .node-code { fill: var(--node); font-family: var(--font-mono); font-size: 10px; font-weight: 800; }
   .foundation-mark { fill: var(--accent); font-size: 8px; }
+  .tier-2 .node-title { font-size: 14px; font-weight: 680; }
+  .tier-2 .node-shape { stroke-width: 2.2; }
+  .tier-0 .node-shape { stroke-width: 1.2; }
+  .tier-0 .node-title { font-weight: 560; }
   .type-definition { --node: var(--type-definition); }
   .type-axiom { --node: var(--type-axiom); }
   .type-principle { --node: var(--type-principle); }
