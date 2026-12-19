@@ -6,7 +6,7 @@ import EntryFilters from "../../components/EntryFilters.astro";
 import GraphLegend from "../../components/GraphLegend.astro";
 import TypeBadge from "../../components/TypeBadge.astro";
 import { FIELDS } from "../../data/fields";
-import { defaultFramework } from "../../data/frameworks";
+import { defaultFramework, getFramework } from "../../data/frameworks";
 import { getEntries, graphEntries, primaryRole, entryUrl, type Entry } from "../../lib/entries";
 import { DependencyGraph as MechanicsGraph } from "../../lib/graph";
 
@@ -25,7 +25,9 @@ interface Props {
 const { field, entries } = Astro.props;
 const fieldEntries = entries.filter((entry) => entry.data.field === field.slug);
 // The map shows the field's default framework; a framework switcher comes with the second framework.
-const framework = defaultFramework(field.slug);
+// Local review: PUBLIC_MAP_FRAMEWORK=lagrangian shows another framework of this field.
+const override = getFramework(import.meta.env.PUBLIC_MAP_FRAMEWORK ?? "");
+const framework = override?.field === field.slug ? override : defaultFramework(field.slug);
 const graph = new MechanicsGraph(framework ? graphEntries(entries, framework.slug) : []);
 const visible = new Set(fieldEntries.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug)));
 const foundationalCount = fieldEntries.filter((entry) => primaryRole(entry).foundational).length;

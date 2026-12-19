@@ -24,6 +24,13 @@ export const FRAMEWORKS: readonly Framework[] = [
     buildsOn: [],
     default: true,
   },
+  {
+    slug: "lagrangian",
+    field: "classical-mechanics",
+    name: "Lagrangian mechanics",
+    description: "Mechanics built from the principle of least action and generalized coordinates.",
+    buildsOn: [],
+  },
 ];
 
 export function getFramework(slug: string, registry: readonly Framework[] = FRAMEWORKS): Framework | undefined {
