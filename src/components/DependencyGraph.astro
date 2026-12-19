@@ -3,6 +3,7 @@ import { DependencyGraph } from "../lib/graph";
 import { layoutGraph, titleLineLength, wrapTitle } from "../lib/graph-layout";
 import { entryUrl } from "../lib/entries";
 import { getEntryType } from "../data/site";
+import GraphLegend from "./GraphLegend.astro";
 
 interface Props {
   graph: DependencyGraph;
@@ -13,8 +14,10 @@ interface Props {
   sizeByImportance?: boolean;
   /** Zoom buttons, Ctrl/⌘ + wheel or pinch to zoom, drag to pan (field maps). */
   zoomable?: boolean;
+  /** Entry-type key, overlaid on the top right of the map. */
+  legend?: boolean;
 }
-const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false } = Astro.props;
+const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false, legend = false } = Astro.props;
 const layout = layoutGraph(graph, visible, compact, sizeByImportance);
 const data = {
   dependencies: Object.fromEntries(layout.nodes.map((node) => [node.slug, node.dependencies.filter((id) => visible.has(id))])),
@@ -29,20 +32,19 @@ const graphId = `graph-${crypto.randomUUID()}`;
   </div>
 ) : (
   <div class:list={["dependency-graph", { compact }]} data-dependency-graph data-zoomable={zoomable ? "" : undefined}>
-    <div class="graph-toolbar">
-      <p class="sr-only" id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
-      <div class="graph-actions">
-        {zoomable && (
-          <div class="graph-zoom" role="group" aria-label="Zoom">
-            <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
-            <span class="zoom-level" aria-live="polite" data-zoom-level>100%</span>
-            <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
-            <button type="button" data-zoom="fit">Fit</button>
-            <button type="button" data-zoom="reset">Reset</button>
-          </div>
-        )}
-        <button type="button" class="graph-reset" hidden>Clear highlight</button>
-      </div>
+    <p class="sr-only" id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
+    {legend && <div class="graph-overlay graph-overlay-top"><GraphLegend /></div>}
+    <div class="graph-overlay graph-overlay-bottom">
+      <button type="button" class="graph-reset" hidden>Clear highlight</button>
+      {zoomable && (
+        <div class="graph-zoom" role="group" aria-label="Zoom">
+          <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+          <span class="zoom-level" aria-live="polite" data-zoom-level>100%</span>
+          <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+          <button type="button" data-zoom="fit">Fit</button>
+          <button type="button" data-zoom="reset">Reset</button>
+        </div>
+      )}
     </div>
     <div class="graph-scroll" style={zoomable ? `max-height: ${Math.ceil(layout.height)}px` : undefined} tabindex="0" role="region" aria-label={`${label}. Scroll horizontally for the full map.`}>
       <svg
@@ -268,10 +270,11 @@ const graphId = `graph-${crypto.randomUUID()}`;
 </script>
 
 <style>
-  .dependency-graph { min-width: 0; }
-  .graph-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
-  .graph-toolbar p { margin: 0; color: var(--muted); font-size: 0.75rem; }
-  .graph-actions { margin-left: auto; display: flex; flex: none; align-items: center; gap: 0.75rem; }
+  .dependency-graph { position: relative; min-width: 0; }
+  .graph-overlay { position: absolute; z-index: 1; right: 0.7rem; display: flex; align-items: center; gap: 0.75rem; }
+  .graph-overlay-top { top: 0.7rem; max-width: min(34rem, calc(100% - 1.4rem)); padding: 0.4rem 0.6rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
+  .graph-overlay-top :global(.graph-legend) { justify-content: flex-end; gap: 0.4rem 0.8rem; }
+  .graph-overlay-bottom { bottom: 0.7rem; }
   .graph-zoom { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.15rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); }
   .graph-zoom button { min-width: 1.8rem; border: 0; border-radius: 0.35rem; padding: 0.2rem 0.45rem; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: 0.75rem; }
   .graph-zoom button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
@@ -307,11 +310,8 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .empty-graph { display: grid; place-content: center; min-height: 15rem; padding: 2rem; border: 1px dashed var(--line); border-radius: 0.65rem; text-align: center; }
   .empty-graph p { margin: 0; font-weight: 650; }
   .empty-graph span { color: var(--muted); font-size: 0.85rem; }
-  .compact .graph-toolbar { margin-bottom: 0.5rem; }
   .compact .node-title { font-size: 11px; }
   .compact .node-code { font-size: 9px; }
   @media (max-width: 620px) {
-    .graph-toolbar { align-items: flex-start; }
-    .graph-toolbar p { max-width: 42ch; }
   }
 </style>

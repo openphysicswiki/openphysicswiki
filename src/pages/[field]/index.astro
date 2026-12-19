@@ -3,7 +3,6 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import Breadcrumbs from "../../components/Breadcrumbs.astro";
 import DependencyGraph from "../../components/DependencyGraph.astro";
 import EntryFilters from "../../components/EntryFilters.astro";
-import GraphLegend from "../../components/GraphLegend.astro";
 import TypeBadge from "../../components/TypeBadge.astro";
 import { FIELDS } from "../../data/fields";
 import { defaultFramework, frameworksForField } from "../../data/frameworks";
@@ -38,7 +37,7 @@ const views = frameworksForField(field.slug)
     const visible = new Set(inGraph.filter(connected));
     const unconnected = inGraph.length - visible.size;
     const roleOf = (entry: Entry) => entry.data.roles[framework.slug]!;
-    return { framework, graph, members, visible, unconnected, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
+    return { framework, graph, members, visible, unconnected, roleOf };
   });
 ---
 <BaseLayout title={field.name} description={field.description} wide>
@@ -49,12 +48,6 @@ const views = frameworksForField(field.slug)
         <div>
           <h1>{field.name}</h1>
         </div>
-        {views.map((view, index) => (
-          <dl class="field-stats" data-framework-view={view.framework.slug} hidden={index > 0}>
-            <div><dt>Entries</dt><dd>{view.members.length}</dd></div>
-            <div><dt>Foundational</dt><dd>{view.foundational}</dd></div>
-          </dl>
-        ))}
       </header>
 
       {views.length > 1 && (
@@ -75,9 +68,8 @@ const views = frameworksForField(field.slug)
                 <h2 class="sr-only" id={`map-heading-${view.framework.slug}`}>Dependency map{views.length > 1 && <span class="map-framework">: {view.framework.name}</span>}</h2>
                 {view.unconnected > 0 && <p>{view.unconnected} {view.unconnected === 1 ? "entry has" : "entries have"} no connections yet and {view.unconnected === 1 ? "is" : "are"} only listed below.</p>}
               </div>
-              <GraphLegend />
             </div>
-            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable />
+            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable legend />
           </section>
 
           {view.members.length > 0 && (
@@ -153,15 +145,10 @@ const views = frameworksForField(field.slug)
   [data-framework-view][hidden] { display: none; }
   .field-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; padding: 2.5rem 0 3.5rem; }
   .field-header h1 { font-size: clamp(2.5rem, 5vw, 4rem); }
-  .field-stats { display: flex; gap: 2rem; margin: 0; }
-  .field-stats div { min-width: 5rem; }
-  .field-stats dt { color: var(--muted); font-family: var(--font-mono); font-size: 0.65rem; letter-spacing: 0.06em; text-transform: uppercase; }
-  .field-stats dd { margin: 0.15rem 0 0; font-family: var(--font-serif); font-size: 2rem; line-height: 1; }
   .map-section { min-width: 0; }
   .map-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; margin-bottom: 1rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
   .map-heading-row h2 { margin: 0 0 0.35rem; font-size: 1.15rem; }
   .map-heading-row p { margin: 0; color: var(--muted); font-size: 0.8rem; }
-  .map-heading-row :global(.graph-legend) { max-width: 38rem; justify-content: flex-end; }
   .entry-index { margin-top: 4rem; }
   .index-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--text); }
   .index-heading-row h2 { margin: 0; font-size: 1.1rem; }
@@ -180,12 +167,10 @@ const views = frameworksForField(field.slug)
   .construction-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 2rem; }
   @media (max-width: 850px) {
     .map-heading-row { align-items: flex-start; flex-direction: column; gap: 1rem; }
-    .map-heading-row :global(.graph-legend) { justify-content: flex-start; }
     .entry-list li > a { grid-template-columns: 1fr; gap: 0.2rem; }
   }
   @media (max-width: 620px) {
     .field-header { align-items: flex-start; flex-direction: column; padding-top: 1.5rem; }
-    .field-stats { gap: 1.5rem; }
     .entry-list li { grid-template-columns: 1.8rem minmax(0, 1fr); }
     .entry-list li > :global(.type-badge) { grid-column: 2; margin-top: -0.25rem; }
     .index-heading-row span { display: none; }
