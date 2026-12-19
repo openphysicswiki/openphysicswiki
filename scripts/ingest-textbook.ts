@@ -170,7 +170,7 @@ function extractTextFromPDF(pdfPath: string, pageNumber?: number): string {
   );
 }
 
-function llmHeaders(): Record<string, string> {
+export function llmHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (LLM_API_KEY) headers.Authorization = `Bearer ${LLM_API_KEY}`;
   return headers;
@@ -230,7 +230,7 @@ export function repairJsonEscapes(text: string): string {
   });
 }
 
-function parseLLMResponse(responseText: string): any {
+export function parseLLMResponse(responseText: string): any {
   let cleanText = responseText.trim();
   
   // Remove markdown code fences if present
@@ -298,7 +298,7 @@ function buildCatalogue(entries: WikiEntry[]): string {
 const SLUG_PREFIXES = ["definition-of-", "def-", "concept-of-", "principle-of-", "law-of-", "the-"];
 const SLUG_SUFFIXES = ["-definition", "-def", "-concept"];
 
-function slugVariants(slug: string): string[] {
+export function slugVariants(slug: string): string[] {
   const variants = new Set([slug]);
   let changed = true;
   while (changed) {
@@ -329,7 +329,7 @@ interface Resolution {
  * Maps each dependency onto a known slug (existing wiki entries + results in this batch).
  * `aliases` maps alternative spellings (slugified titles, wrapper-stripped variants) to real slugs.
  */
-function resolveDependencies(deps: unknown, selfSlug: string, known: Set<string>, aliases: Map<string, string>): Resolution {
+export function resolveDependencies(deps: unknown, selfSlug: string, known: Set<string>, aliases: Map<string, string>): Resolution {
   const out: Resolution = { resolved: [], mapped: [], unresolved: [] };
   const list = Array.isArray(deps) ? deps.map((d) => slugify(String(d))).filter(Boolean) : [];
   for (const dep of list) {
@@ -351,7 +351,7 @@ function resolveDependencies(deps: unknown, selfSlug: string, known: Set<string>
   return out;
 }
 
-function buildAliases(entries: Array<{ slug: string; title: string }>): Map<string, string> {
+export function buildAliases(entries: Array<{ slug: string; title: string }>): Map<string, string> {
   const aliases = new Map<string, string>();
   for (const { slug, title } of entries) {
     for (const v of [...slugVariants(slug), ...slugVariants(slugify(title))]) {
@@ -361,7 +361,7 @@ function buildAliases(entries: Array<{ slug: string; title: string }>): Map<stri
   return aliases;
 }
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   return text
     .toLowerCase()
     .normalize("NFKD")
