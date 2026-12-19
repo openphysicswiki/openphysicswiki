@@ -16,8 +16,12 @@ interface Props {
   zoomable?: boolean;
   /** Entry-type key, overlaid on the top right of the map. */
   legend?: boolean;
+  /** Entry types left out of the legend. */
+  legendHide?: string[];
+  /** Small heading overlaid on the top left of the map. */
+  title?: string;
 }
-const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false, legend = false } = Astro.props;
+const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false, legend = false, legendHide = [], title } = Astro.props;
 const layout = layoutGraph(graph, visible, compact, sizeByImportance);
 const data = {
   dependencies: Object.fromEntries(layout.nodes.map((node) => [node.slug, node.dependencies.filter((id) => visible.has(id))])),
@@ -33,7 +37,8 @@ const graphId = `graph-${crypto.randomUUID()}`;
 ) : (
   <div class:list={["dependency-graph", { compact }]} data-dependency-graph data-zoomable={zoomable ? "" : undefined}>
     <p class="sr-only" id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
-    {legend && <div class="graph-overlay graph-overlay-top"><GraphLegend /></div>}
+    {title && <div class="graph-title" aria-hidden="true">{title}</div>}
+    {legend && <div class="graph-overlay graph-overlay-top"><GraphLegend hide={legendHide} /></div>}
     <div class="graph-overlay graph-overlay-bottom">
       <button type="button" class="graph-reset" hidden>Clear highlight</button>
       {zoomable && (
@@ -274,6 +279,7 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .graph-overlay { position: absolute; z-index: 1; right: 0.7rem; display: flex; align-items: center; gap: 0.75rem; }
   .graph-overlay-top { top: 0.7rem; max-width: min(34rem, calc(100% - 1.4rem)); padding: 0.4rem 0.6rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
   .graph-overlay-top :global(.graph-legend) { justify-content: flex-end; gap: 0.4rem 0.8rem; }
+  .graph-title { position: absolute; z-index: 1; top: 0.9rem; left: 1rem; color: var(--text); font-family: var(--font-sans); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; }
   .graph-overlay-bottom { bottom: 0.7rem; }
   .graph-zoom { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.15rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); }
   .graph-zoom button { min-width: 1.8rem; border: 0; border-radius: 0.35rem; padding: 0.2rem 0.45rem; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: 0.75rem; }

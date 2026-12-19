@@ -1,8 +1,10 @@
 ---
 import { ENTRY_TYPES } from "../data/site";
+
+const { hide = [] } = Astro.props as { hide?: string[] };
 ---
 <div class="graph-legend" aria-label="Entry type legend">
-  {ENTRY_TYPES.map((type) => (
+  {ENTRY_TYPES.filter((type) => !hide.includes(type.id)).map((type) => (
     <span class={`legend-item type-${type.id}`}>
       <svg viewBox="0 0 28 20" aria-hidden="true">
         {type.id === "theorem" ? <rect x="2" y="3" width="24" height="14" rx="7" /> :

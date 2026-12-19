@@ -32,10 +32,12 @@ const views = frameworksForField(field.slug)
     const graph = new MechanicsGraph(graphEntries(entries, framework.slug));
     const members = fieldEntries.filter((entry) => entry.data.roles[framework.slug]);
     const inGraph = members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug));
-    // Entries with no prerequisite and no dependent are listed but not drawn: they only add noise to the map.
-    const connected = (slug: string) => graph.byId.get(slug)!.dependencies.length > 0 || (graph.dependents.get(slug)?.size ?? 0) > 0;
-    const visible = new Set(inGraph.filter(connected));
-    const unconnected = inGraph.length - visible.size;
+    // Definitions are listed below but not drawn, and entries with no prerequisite and no dependent are
+    // left off too: they only add noise to the map.
+    const drawn = new Set(inGraph.filter((slug) => graph.byId.get(slug)!.type !== "definition"));
+    const connected = (slug: string) => graph.byId.get(slug)!.dependencies.some((id) => drawn.has(id)) || [...(graph.dependents.get(slug) ?? [])].some((id) => drawn.has(id));
+    const visible = new Set([...drawn].filter(connected));
+    const unconnected = drawn.size - visible.size;
     const roleOf = (entry: Entry) => entry.data.roles[framework.slug]!;
     return { framework, graph, members, visible, unconnected, roleOf };
   });
@@ -65,14 +67,13 @@ const views = frameworksForField(field.slug)
                 {view.unconnected > 0 && <p>{view.unconnected} {view.unconnected === 1 ? "entry has" : "entries have"} no connections yet and {view.unconnected === 1 ? "is" : "are"} only listed below.</p>}
               </div>
             </div>
-            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable legend />
+            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable legend legendHide={["definition"]} title={`The map of ${field.name.toLowerCase()}`} />
           </section>
 
           {view.members.length > 0 && (
             <section class="entry-index" aria-labelledby={`index-heading-${view.framework.slug}`}>
               <div class="index-heading-row">
-                <h2 id={`index-heading-${view.framework.slug}`}>All entries</h2>
-                <span>Alphabetical · dependencies shown on each page</span>
+                <h2 id={`index-heading-${view.framework.slug}`}>All concepts</h2>
               </div>
               <EntryFilters entries={view.members.map((entry) => ({ type: view.roleOf(entry).type }))} controls={`entry-list-${view.framework.slug}`} />
               <ol class="entry-list" id={`entry-list-${view.framework.slug}`}>
@@ -140,13 +141,12 @@ const views = frameworksForField(field.slug)
   .framework-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   [data-framework-view][hidden] { display: none; }
   .map-section { min-width: 0; }
-  .map-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; margin-bottom: 1rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .map-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; margin-bottom: 1rem; }
   .map-heading-row h2 { margin: 0 0 0.35rem; font-size: 1.15rem; }
   .map-heading-row p { margin: 0; color: var(--muted); font-size: 0.8rem; }
   .entry-index { margin-top: 4rem; }
   .index-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--text); }
   .index-heading-row h2 { margin: 0; font-size: 1.1rem; }
-  .index-heading-row span { color: var(--muted); font-size: 0.7rem; }
   .entry-list { list-style: none; margin: 0; padding: 0; }
   .entry-list li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.8rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
   .entry-list li[hidden] { display: none; }
@@ -166,6 +166,5 @@ const views = frameworksForField(field.slug)
   @media (max-width: 620px) {
     .entry-list li { grid-template-columns: 1.8rem minmax(0, 1fr); }
     .entry-list li > :global(.type-badge) { grid-column: 2; margin-top: -0.25rem; }
-    .index-heading-row span { display: none; }
   }
 </style>
