@@ -44,11 +44,7 @@ const views = frameworksForField(field.slug)
   <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: field.name }]} />
   {field.available ? (
     <>
-      <header class="field-header">
-        <div>
-          <h1>{field.name}</h1>
-        </div>
-      </header>
+      <h1 class="sr-only">{field.name}</h1>
 
       {views.length > 1 && (
         <div class="framework-switch" role="group" aria-label="Framework" data-framework-switch>
@@ -143,8 +139,6 @@ const views = frameworksForField(field.slug)
   .framework-switch button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
   .framework-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   [data-framework-view][hidden] { display: none; }
-  .field-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; padding: 2.5rem 0 3.5rem; }
-  .field-header h1 { font-size: clamp(2.5rem, 5vw, 4rem); }
   .map-section { min-width: 0; }
   .map-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; margin-bottom: 1rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
   .map-heading-row h2 { margin: 0 0 0.35rem; font-size: 1.15rem; }
@@ -170,7 +164,6 @@ const views = frameworksForField(field.slug)
     .entry-list li > a { grid-template-columns: 1fr; gap: 0.2rem; }
   }
   @media (max-width: 620px) {
-    .field-header { align-items: flex-start; flex-direction: column; padding-top: 1.5rem; }
     .entry-list li { grid-template-columns: 1.8rem minmax(0, 1fr); }
     .entry-list li > :global(.type-badge) { grid-column: 2; margin-top: -0.25rem; }
     .index-heading-row span { display: none; }
