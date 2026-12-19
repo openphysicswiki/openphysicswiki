@@ -32,9 +32,13 @@ const views = frameworksForField(field.slug)
   .map((framework) => {
     const graph = new MechanicsGraph(graphEntries(entries, framework.slug));
     const members = fieldEntries.filter((entry) => entry.data.roles[framework.slug]);
-    const visible = new Set(members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug)));
+    const inGraph = members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug));
+    // Entries with no prerequisite and no dependent are listed but not drawn: they only add noise to the map.
+    const connected = (slug: string) => graph.byId.get(slug)!.dependencies.length > 0 || (graph.dependents.get(slug)?.size ?? 0) > 0;
+    const visible = new Set(inGraph.filter(connected));
+    const unconnected = inGraph.length - visible.size;
     const roleOf = (entry: Entry) => entry.data.roles[framework.slug]!;
-    return { framework, graph, members, visible, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
+    return { framework, graph, members, visible, unconnected, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
   });
 ---
 <BaseLayout title={field.name} description={field.description} wide>
@@ -71,7 +75,7 @@ const views = frameworksForField(field.slug)
             <div class="map-heading-row">
               <div>
                 <h2 id={`map-heading-${view.framework.slug}`}>Dependency map{views.length > 1 && <span class="map-framework">: {view.framework.name}</span>}</h2>
-                <p>Follow any result back to its foundations—or forward to what it unlocks. Larger nodes carry more of the map.</p>
+                <p>Follow any result back to its foundations—or forward to what it unlocks. Larger nodes carry more of the map.{view.unconnected > 0 && ` ${view.unconnected} ${view.unconnected === 1 ? "entry has" : "entries have"} no connections yet and ${view.unconnected === 1 ? "is" : "are"} only listed below.`}</p>
               </div>
               <GraphLegend />
             </div>
