@@ -30,7 +30,7 @@ const graphId = `graph-${crypto.randomUUID()}`;
 ) : (
   <div class:list={["dependency-graph", { compact }]} data-dependency-graph data-zoomable={zoomable ? "" : undefined}>
     <div class="graph-toolbar">
-      <p id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
+      <p class="sr-only" id={`${graphId}-help`}>Prerequisites → results. {zoomable ? "Scroll or pinch over the map to zoom; drag or use the arrow keys to move; " : "Scroll sideways; "}hover or focus a node to trace its chain.</p>
       <div class="graph-actions">
         {zoomable && (
           <div class="graph-zoom" role="group" aria-label="Zoom">
@@ -271,7 +271,7 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .dependency-graph { min-width: 0; }
   .graph-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
   .graph-toolbar p { margin: 0; color: var(--muted); font-size: 0.75rem; }
-  .graph-actions { display: flex; flex: none; align-items: center; gap: 0.75rem; }
+  .graph-actions { margin-left: auto; display: flex; flex: none; align-items: center; gap: 0.75rem; }
   .graph-zoom { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.15rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); }
   .graph-zoom button { min-width: 1.8rem; border: 0; border-radius: 0.35rem; padding: 0.2rem 0.45rem; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: 0.75rem; }
   .graph-zoom button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
