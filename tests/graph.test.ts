@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DependencyGraph, findDependencyCycle, type GraphEntry } from "../src/lib/graph";
-import { importanceTiers, layoutGraph } from "../src/lib/graph-layout";
+import { components, importanceTiers, layoutFieldMap, layoutGraph, orderLayers } from "../src/lib/graph-layout";
+import { resultView } from "../src/lib/result-view";
 
 function entry(slug: string, dependencies: string[] = []): GraphEntry {
   return { slug, title: slug, type: "theorem", field: "classical-mechanics", foundational: false, dependencies };
@@ -61,4 +62,42 @@ test("sized layout keeps nodes in their column and apart", () => {
     assert.ok(column[i].y - column[i].height / 2 >= column[i - 1].y + column[i - 1].height / 2, "rows overlap");
   }
   assert.ok(sized.nodes.every((node) => node.x + node.width / 2 <= sized.width && node.y + node.height / 2 <= sized.height));
+});
+
+function typed(slug: string, type: string, dependencies: string[] = []): GraphEntry {
+  return { slug, title: slug, type, field: "classical-mechanics", foundational: false, dependencies };
+}
+
+test("result view joins results through definitions and keeps definitions as context", () => {
+  // law → def1 → thm; def0 → def1; thm2 needs thm and law (law is implied through thm).
+  const graph = new DependencyGraph([
+    typed("law", "axiom"), typed("def0", "definition"), typed("def1", "definition", ["def0", "law"]),
+    typed("thm", "theorem", ["def1"]), typed("thm2", "theorem", ["thm", "law"]),
+    typed("lonely", "theorem"), typed("unused", "definition", ["thm2"]),
+  ]);
+  const view = resultView(graph, new Set(graph.byId.keys()));
+  assert.deepEqual(view.graph.byId.get("thm")!.dependencies, ["law"]);
+  assert.deepEqual(view.graph.byId.get("thm2")!.dependencies, ["thm"]);
+  assert.deepEqual(view.context.get("thm")!.map((d) => d.slug), ["def1", "def0"]);
+  assert.deepEqual(view.isolatedResults, ["lonely"]);
+  assert.deepEqual(view.unusedDefinitions, ["unused"]);
+  assert.ok(!view.visible.has("lonely") && view.visible.has("law"));
+});
+
+test("field layout keeps separate parts apart and orders columns by neighbours", () => {
+  // Part 1: a → (x, y); b → y only. Part 2: p → q.
+  const graph = new DependencyGraph([entry("a"), entry("b"), entry("x", ["a"]), entry("y", ["a", "b"]), entry("p"), entry("q", ["p"])]);
+  const visible = new Set(graph.byId.keys());
+  assert.deepEqual(components(graph, visible).map((part) => part.length).sort(), [2, 4]);
+  const layout = layoutFieldMap(graph, visible);
+  const box = (slugs: string[]) => {
+    const ns = layout.nodes.filter((n) => slugs.includes(n.slug));
+    return { top: Math.min(...ns.map((n) => n.y - n.height / 2)), bottom: Math.max(...ns.map((n) => n.y + n.height / 2)), left: Math.min(...ns.map((n) => n.x - n.width / 2)), right: Math.max(...ns.map((n) => n.x + n.width / 2)) };
+  };
+  const one = box(["a", "b", "x", "y"]), two = box(["p", "q"]);
+  const apart = one.right <= two.left || two.right <= one.left || one.bottom <= two.top || two.bottom <= one.top;
+  assert.ok(apart, "parts overlap");
+  // x depends only on a, so it sits nearer a than y does (which also depends on b).
+  const order = orderLayers(graph, graph.layers(new Set(["a", "b", "x", "y"])));
+  assert.equal(order[1].indexOf("x") < order[1].indexOf("y"), order[0].indexOf("a") < order[0].indexOf("b"));
 });

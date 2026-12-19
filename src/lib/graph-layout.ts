@@ -9,6 +9,8 @@ export interface PositionedEntry extends GraphEntry {
   height: number;
   /** 0 detail, 1 supporting, 2 core; always 1 unless sized by importance. */
   tier: ImportanceTier;
+  /** Space reserved above the box (field maps: definition chips). y is the box's centre. */
+  above: number;
 }
 
 export type ImportanceTier = 0 | 1 | 2;
@@ -83,12 +85,19 @@ export function layoutGraph(graph: DependencyGraph, visible: Set<string>, compac
         width: size.width,
         height: size.height,
         tier,
+        above: 0,
       });
       y += size.height + rowGap;
     });
     columnX += columnWidths[layerIndex] + layerGap;
   });
 
+  const edges = edgesBetween(nodes, visible);
+  return { nodes, edges, width, height, nodeSize };
+}
+
+
+function edgesBetween(nodes: PositionedEntry[], visible: Set<string>): GraphEdge[] {
   const positions = new Map(nodes.map((node) => [node.slug, node]));
   const edges: GraphEdge[] = [];
   for (const target of nodes) {
@@ -107,7 +116,135 @@ export function layoutGraph(graph: DependencyGraph, visible: Set<string>, compac
     }
   }
 
-  return { nodes, edges, width, height, nodeSize };
+  return edges;
+}
+
+export interface FieldMapOptions {
+  sizeByImportance?: boolean;
+  /** Extra height reserved above a node's box (e.g. for definition chips). */
+  above?: (slug: string) => number;
+}
+
+/**
+ * Field-map layout. Each connected part of the graph is laid out on its own, so unrelated
+ * parts never interleave: large parts are stacked, small ones packed in rows underneath.
+ * Inside a part, columns are dependency depth and each column is ordered to keep nodes near
+ * their neighbours (barycentre sweeps), which removes most edge crossings.
+ */
+export function layoutFieldMap(graph: DependencyGraph, visible: Set<string>, options: FieldMapOptions = {}): GraphLayout {
+  const nodeSize = { width: 200, height: 78 };
+  const tierSizes: Record<ImportanceTier, GraphNodeSize> = options.sizeByImportance
+    ? { 0: { width: 168, height: 62 }, 1: nodeSize, 2: { width: 236, height: 94 } }
+    : { 0: nodeSize, 1: nodeSize, 2: nodeSize };
+  const tiers = options.sizeByImportance ? importanceTiers(graph, visible) : new Map<string, ImportanceTier>();
+  const tierOf = (slug: string): ImportanceTier => tiers.get(slug) ?? 1;
+  const aboveOf = (slug: string) => options.above?.(slug) ?? 0;
+  const layerGap = 56, rowGap = 26, padding = 36, partGap = 64;
+
+  const parts = components(graph, visible).sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+  const blocks = parts.map((part) => {
+    const layers = orderLayers(graph, graph.layers(new Set(part)));
+    const columnWidths = layers.map((layer) => Math.max(...layer.map((slug) => tierSizes[tierOf(slug)].width)));
+    const slotHeight = (slug: string) => tierSizes[tierOf(slug)].height + aboveOf(slug);
+    const columnHeights = layers.map((layer) => layer.reduce((sum, slug) => sum + slotHeight(slug), 0) + Math.max(0, layer.length - 1) * rowGap);
+    const width = columnWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, layers.length - 1) * layerGap;
+    const height = Math.max(...columnHeights);
+    return { layers, columnWidths, columnHeights, width, height, slotHeight };
+  });
+
+  // Shelf packing into rows about twice as wide as the total is tall (the map box is wide).
+  // A block goes on the current row if it fits; the widest block sets the minimum row width.
+  const area = blocks.reduce((sum, block) => sum + (block.width + partGap) * (block.height + partGap), 0);
+  const rowWidth = Math.max(0, ...blocks.map((block) => block.width), Math.sqrt(area * 2.2));
+  const nodes: PositionedEntry[] = [];
+  let rowX = 0, rowY = 0, rowHeight = 0;
+  for (const block of blocks) {
+    if (rowX > 0 && rowX + block.width > rowWidth) {
+      rowY += rowHeight + partGap;
+      rowX = 0;
+      rowHeight = 0;
+    }
+    let columnX = padding + rowX;
+    block.layers.forEach((layer, index) => {
+      let y = padding + rowY + (block.height - block.columnHeights[index]) / 2;
+      for (const slug of layer) {
+        const tier = tierOf(slug);
+        const size = tierSizes[tier];
+        const above = aboveOf(slug);
+        nodes.push({
+          ...graph.byId.get(slug)!,
+          x: columnX + block.columnWidths[index] / 2,
+          y: y + above + size.height / 2,
+          width: size.width,
+          height: size.height,
+          tier,
+          above,
+        });
+        y += block.slotHeight(slug) + rowGap;
+      }
+      columnX += block.columnWidths[index] + layerGap;
+    });
+    rowX += block.width + partGap;
+    rowHeight = Math.max(rowHeight, block.height);
+  }
+
+  return {
+    nodes,
+    edges: edgesBetween(nodes, visible),
+    width: Math.max(680, rowWidth + padding * 2),
+    height: Math.max(140, rowY + rowHeight + padding * 2),
+    nodeSize,
+  };
+}
+
+/** Weakly connected parts of the visible graph, each as a list of slugs. */
+export function components(graph: DependencyGraph, visible: Set<string>): string[][] {
+  const seen = new Set<string>();
+  const parts: string[][] = [];
+  for (const start of [...visible].sort()) {
+    if (seen.has(start) || !graph.byId.has(start)) continue;
+    const part: string[] = [];
+    const stack = [start];
+    seen.add(start);
+    while (stack.length) {
+      const slug = stack.pop()!;
+      part.push(slug);
+      const neighbours = [...graph.byId.get(slug)!.dependencies, ...(graph.dependents.get(slug) ?? [])];
+      for (const next of neighbours) {
+        if (visible.has(next) && !seen.has(next)) {
+          seen.add(next);
+          stack.push(next);
+        }
+      }
+    }
+    parts.push(part.sort());
+  }
+  return parts;
+}
+
+/**
+ * Orders each column by the average position of a node's neighbours in other columns,
+ * sweeping forwards (prerequisites) and backwards (dependents) a few times.
+ */
+export function orderLayers(graph: DependencyGraph, layers: string[][]): string[][] {
+  const order = layers.map((layer) => [...layer]);
+  const position = new Map<string, number>();
+  const measure = () => order.forEach((layer) => layer.forEach((slug, index) => position.set(slug, (index + 0.5) / layer.length)));
+  const sortBy = (layer: string[], neighbours: (slug: string) => string[]) => {
+    const key = new Map(layer.map((slug) => {
+      const placed = neighbours(slug).filter((id) => position.has(id));
+      const mean = placed.length ? placed.reduce((sum, id) => sum + position.get(id)!, 0) / placed.length : position.get(slug)!;
+      return [slug, mean];
+    }));
+    layer.sort((a, b) => key.get(a)! - key.get(b)!);
+    layer.forEach((slug, index) => position.set(slug, (index + 0.5) / layer.length));
+  };
+  measure();
+  for (let sweep = 0; sweep < 6; sweep++) {
+    for (let i = 1; i < order.length; i++) sortBy(order[i], (slug) => graph.byId.get(slug)!.dependencies);
+    for (let i = order.length - 2; i >= 0; i--) sortBy(order[i], (slug) => [...(graph.dependents.get(slug) ?? [])]);
+  }
+  return order;
 }
 
 /** Characters per title line that fit a node of this width at the map's font size. */

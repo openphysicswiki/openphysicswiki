@@ -1,6 +1,7 @@
 ---
 import { DependencyGraph } from "../lib/graph";
-import { layoutGraph, titleLineLength, wrapTitle } from "../lib/graph-layout";
+import { layoutFieldMap, layoutGraph, titleLineLength, wrapTitle } from "../lib/graph-layout";
+import type { ContextDefinition } from "../lib/result-view";
 import { entryUrl } from "../lib/entries";
 import { getEntryType } from "../data/site";
 
@@ -13,9 +14,20 @@ interface Props {
   sizeByImportance?: boolean;
   /** Zoom buttons, Ctrl/⌘ + wheel or pinch to zoom, drag to pan (field maps). */
   zoomable?: boolean;
+  /** Field maps: definitions each result rests on, drawn as chips above it; switches to the field-map layout. */
+  context?: Map<string, ContextDefinition[]>;
 }
-const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false } = Astro.props;
-const layout = layoutGraph(graph, visible, compact, sizeByImportance);
+const { graph, visible, label, compact = false, sizeByImportance = false, zoomable = false, context } = Astro.props;
+const CHIP_HEIGHT = 17, CHIP_STEP = 20, MAX_CHIPS = 3;
+const chipsOf = (slug: string) => context?.get(slug) ?? [];
+const chipRows = (slug: string) => { const n = chipsOf(slug).length; return n === 0 ? 0 : Math.min(n, MAX_CHIPS) + (n > MAX_CHIPS ? 1 : 0); };
+const layout = context
+  ? layoutFieldMap(graph, visible, { sizeByImportance, above: (slug) => (chipRows(slug) ? chipRows(slug) * CHIP_STEP + 4 : 0) })
+  : layoutGraph(graph, visible, compact, sizeByImportance);
+const fitText = (text: string, width: number) => {
+  const max = Math.max(8, Math.floor((width - 26) / 5.7));
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+};
 const data = {
   dependencies: Object.fromEntries(layout.nodes.map((node) => [node.slug, node.dependencies.filter((id) => visible.has(id))])),
   dependents: Object.fromEntries(layout.nodes.map((node) => [node.slug, [...(graph.dependents.get(node.slug) ?? [])].filter((id) => visible.has(id))])),
@@ -78,6 +90,27 @@ const graphId = `graph-${crypto.randomUUID()}`;
             const titleY = lines.length === 1 ? 5 : lines.length === 2 ? -1 : -7;
             return (
               <g transform={`translate(${node.x - node.width / 2} ${node.y - node.height / 2})`}>
+              {chipsOf(node.slug).slice(0, MAX_CHIPS).map((definition, index) => (
+                <g transform={`translate(0 ${-node.above + index * CHIP_STEP})`}>
+                  <a
+                    href={entryUrl({ ...node, slug: definition.slug })}
+                    class="context-chip"
+                    data-def={definition.slug}
+                    data-for={node.slug}
+                    aria-label={`Definition used by ${node.title}: ${definition.title}`}
+                  >
+                    <title>Definition: {definition.title}</title>
+                    <rect width={node.width} height={CHIP_HEIGHT} rx={CHIP_HEIGHT / 2} />
+                    <text x="9" y="12" aria-hidden="true"><tspan class="chip-code">D</tspan> {fitText(definition.title, node.width)}</text>
+                  </a>
+                </g>
+              ))}
+              {chipsOf(node.slug).length > MAX_CHIPS && (
+                <text class="context-more" data-for={node.slug} x="9" y={-node.above + MAX_CHIPS * CHIP_STEP + 12}>
+                  <title>{chipsOf(node.slug).slice(MAX_CHIPS).map((d) => d.title).join(", ")}</title>
+                  +{chipsOf(node.slug).length - MAX_CHIPS} more {chipsOf(node.slug).length - MAX_CHIPS === 1 ? "definition" : "definitions"}
+                </text>
+              )}
               <a
                 href={entryUrl(node)}
                 class:list={["graph-node", `type-${node.type}`, sizeByImportance && `tier-${node.tier}`]}
@@ -116,6 +149,7 @@ const graphId = `graph-${crypto.randomUUID()}`;
     const data = JSON.parse(dataElement.textContent ?? "{}") as GraphData;
     const nodes = [...container.querySelectorAll<SVGAElement>("[data-node]")];
     const edges = [...container.querySelectorAll<SVGPathElement>(".graph-edge")];
+    const chips = [...container.querySelectorAll<SVGElement>("[data-for]")];
     if (reset) reset.hidden = false;
 
     const walk = (start: string, direction: keyof GraphData) => {
@@ -134,24 +168,43 @@ const graphId = `graph-${crypto.randomUUID()}`;
       container.classList.remove("has-highlight");
       nodes.forEach((node) => node.classList.remove("is-active", "is-origin"));
       edges.forEach((edge) => edge.classList.remove("is-active"));
+      chips.forEach((chip) => chip.classList.remove("is-active", "is-origin"));
     };
 
-    const highlight = (slug: string) => {
-      const active = new Set([slug, ...walk(slug, "dependencies"), ...walk(slug, "dependents")]);
+    const mark = (active: Set<string>, origins: Set<string>, originDefinition?: string) => {
       container.classList.add("has-highlight");
       nodes.forEach((node) => {
         const id = node.dataset.node!;
         node.classList.toggle("is-active", active.has(id));
-        node.classList.toggle("is-origin", id === slug);
+        node.classList.toggle("is-origin", origins.has(id));
       });
       edges.forEach((edge) => {
         edge.classList.toggle("is-active", active.has(edge.dataset.source!) && active.has(edge.dataset.target!));
       });
+      chips.forEach((chip) => {
+        chip.classList.toggle("is-active", active.has(chip.dataset.for!));
+        chip.classList.toggle("is-origin", Boolean(originDefinition) && chip.dataset.def === originDefinition);
+      });
+    };
+
+    // Hovering a definition chip shows every result that uses that definition.
+    const highlightDefinition = (definition: string) => {
+      const users = new Set(chips.filter((chip) => chip.dataset.def === definition).map((chip) => chip.dataset.for!));
+      mark(users, users, definition);
+    };
+
+    const highlight = (slug: string) => {
+      mark(new Set([slug, ...walk(slug, "dependencies"), ...walk(slug, "dependents")]), new Set([slug]));
     };
 
     nodes.forEach((node) => {
       node.addEventListener("mouseenter", () => highlight(node.dataset.node!));
       node.addEventListener("focus", () => highlight(node.dataset.node!));
+    });
+    chips.forEach((chip) => {
+      if (!chip.dataset.def) return;
+      chip.addEventListener("mouseenter", () => highlightDefinition(chip.dataset.def!));
+      chip.addEventListener("focus", () => highlightDefinition(chip.dataset.def!));
     });
     container.addEventListener("mouseleave", clear);
     container.addEventListener("focusout", (event) => {
@@ -302,7 +355,14 @@ const graphId = `graph-${crypto.randomUUID()}`;
   .type-theorem { --node: var(--type-theorem); }
   .type-technique { --node: var(--type-technique); }
   .graph-node:hover .node-shape, .graph-node:focus .node-shape, .graph-node.is-origin .node-shape { fill: color-mix(in srgb, var(--node) 17%, var(--surface)); stroke-width: 3; }
-  .has-highlight .graph-node:not(.is-active), .has-highlight .graph-edge:not(.is-active) { opacity: 0.16; }
+  .has-highlight .graph-node:not(.is-active), .has-highlight .graph-edge:not(.is-active), .has-highlight [data-for]:not(.is-active) { opacity: 0.16; }
+  .context-chip { --node: var(--type-definition); cursor: pointer; outline: none; }
+  .context-chip rect { fill: color-mix(in srgb, var(--node) 9%, var(--surface)); stroke: color-mix(in srgb, var(--node) 55%, transparent); stroke-width: 1; }
+  .context-chip text { fill: var(--muted); font-family: var(--font-sans); font-size: 10px; pointer-events: none; }
+  .context-chip .chip-code { fill: var(--node); font-family: var(--font-mono); font-weight: 800; }
+  .context-chip:hover rect, .context-chip:focus rect, .context-chip.is-origin rect { stroke: var(--node); stroke-width: 1.8; }
+  .context-chip:hover text, .context-chip.is-origin text { fill: var(--text); }
+  .context-more { fill: var(--faint); font-family: var(--font-sans); font-size: 9.5px; }
   .graph-edge.is-active { stroke: var(--accent); stroke-width: 2.2; opacity: 0.95; }
   .empty-graph { display: grid; place-content: center; min-height: 15rem; padding: 2rem; border: 1px dashed var(--line); border-radius: 0.65rem; text-align: center; }
   .empty-graph p { margin: 0; font-weight: 650; }

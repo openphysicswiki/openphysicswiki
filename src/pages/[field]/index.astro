@@ -9,6 +9,7 @@ import { FIELDS } from "../../data/fields";
 import { defaultFramework, frameworksForField } from "../../data/frameworks";
 import { getEntries, graphEntries, entryUrl, type Entry } from "../../lib/entries";
 import { DependencyGraph as MechanicsGraph } from "../../lib/graph";
+import { resultView } from "../../lib/result-view";
 
 export async function getStaticPaths() {
   const entries = await getEntries();
@@ -32,13 +33,12 @@ const views = frameworksForField(field.slug)
   .map((framework) => {
     const graph = new MechanicsGraph(graphEntries(entries, framework.slug));
     const members = fieldEntries.filter((entry) => entry.data.roles[framework.slug]);
-    const inGraph = members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug));
-    // Entries with no prerequisite and no dependent are listed but not drawn: they only add noise to the map.
-    const connected = (slug: string) => graph.byId.get(slug)!.dependencies.length > 0 || (graph.dependents.get(slug)?.size ?? 0) > 0;
-    const visible = new Set(inGraph.filter(connected));
-    const unconnected = inGraph.length - visible.size;
+    const inGraph = new Set(members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug)));
+    // The map draws results; definitions ride along as chips on the results that use them.
+    const map = resultView(graph, inGraph);
+    const offMap = map.unusedDefinitions.length + map.isolatedResults.length;
     const roleOf = (entry: Entry) => entry.data.roles[framework.slug]!;
-    return { framework, graph, members, visible, unconnected, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
+    return { framework, map, offMap, members, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
   });
 ---
 <BaseLayout title={field.name} description={field.description} wide>
@@ -75,11 +75,11 @@ const views = frameworksForField(field.slug)
             <div class="map-heading-row">
               <div>
                 <h2 id={`map-heading-${view.framework.slug}`}>Dependency map{views.length > 1 && <span class="map-framework">: {view.framework.name}</span>}</h2>
-                <p>Follow any result back to its foundations—or forward to what it unlocks. Larger nodes carry more of the map.{view.unconnected > 0 && ` ${view.unconnected} ${view.unconnected === 1 ? "entry has" : "entries have"} no connections yet and ${view.unconnected === 1 ? "is" : "are"} only listed below.`}</p>
+                <p>Follow any result back to its foundations—or forward to what it unlocks. The map shows results; the definitions each one rests on sit above it (hover one to see every result that uses it). Larger nodes carry more of the map.{view.offMap > 0 && ` ${view.offMap} ${view.offMap === 1 ? "entry is" : "entries are"} not on the map yet and only listed below.`}</p>
               </div>
               <GraphLegend />
             </div>
-            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable />
+            <DependencyGraph graph={view.map.graph} visible={view.map.visible} context={view.map.context} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance zoomable />
           </section>
 
           {view.members.length > 0 && (
