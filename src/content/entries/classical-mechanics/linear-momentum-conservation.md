@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "The total linear momentum of an isolated system of point particles is constant in an inertial frame."
 roles:
   newtonian: { type: theorem, foundational: false, dependencies: [newtons-second-law, newtons-third-law, linear-momentum] }
+  lagrangian: { type: theorem, foundational: false, dependencies: [generalized-coordinates, euler-lagrange-equations] }
 ---
 ## Statement
 For $N$ point particles with total linear momentum
@@ -20,7 +21,7 @@ $$
 ## Assumptions
 The frame is inertial, all motion is nonrelativistic, and every interparticle force is an equal-and-opposite pairwise interaction evaluated at the same Newtonian time. Isolation means zero external force on every particle; particle masses are constant.
 
-## Derivation
+## Derivation (newtonian)
 Let $\mathbf F_{i\leftarrow j}$ be the force on particle $i$ due to particle $j$. Newton's second law and isolation give
 $$
 \frac{d\mathbf P}{dt}

@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "The generalized momentum conjugate to a cyclic coordinate is constant along every Euler–Lagrange solution."
 roles:
   newtonian: { type: theorem, foundational: false, dependencies: [euler-lagrange-equations, generalized-momentum] }
+  lagrangian: { type: theorem, foundational: false, dependencies: [euler-lagrange-equations, generalized-momentum, cyclic-coordinate] }
 ---
 ## Statement
 If $q_k$ is cyclic (ignorable), meaning
@@ -19,7 +20,7 @@ $$
 ## Assumptions
 The Euler–Lagrange hypotheses hold for independent coordinates and ideal holonomic constraints. The Lagrangian may depend on $\dot q_k$ and $t$, but it has no explicit dependence on $q_k$.
 
-## Derivation
+## Derivation (newtonian)
 The $k$th Euler–Lagrange equation gives
 $$
 \frac{dp_k}{dt}

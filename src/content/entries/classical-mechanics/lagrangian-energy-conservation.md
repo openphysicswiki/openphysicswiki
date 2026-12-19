@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "The Lagrangian energy function h is conserved when the Lagrangian has no explicit time dependence."
 roles:
   newtonian: { type: theorem, foundational: false, dependencies: [euler-lagrange-equations, lagrangian] }
+  lagrangian: { type: theorem, foundational: false, dependencies: [generalized-coordinates, euler-lagrange-equations] }
 ---
 ## Statement
 Define the Lagrangian energy function
@@ -17,7 +18,7 @@ If $\partial L/\partial t=0$, then $dh/dt=0$ along every Euler–Lagrange soluti
 ## Assumptions
 The Euler–Lagrange equations hold for $n$ independent coordinates, $L=T-U$ is $C^2$, and conservation uses $\partial L/\partial t=0$. For the sufficient identification $h=T+U$, additionally $\mathbf r_i=\mathbf r_i(q)$ and $U=U(q)$; then $T$ is homogeneous quadratic in the $\dot q_j$ and $U$ has no explicit time dependence.
 
-## Derivation
+## Derivation (newtonian)
 Along a solution, the Euler–Lagrange equations imply $\dot p_j=\partial L/\partial q_j$. Therefore
 $$
 \begin{aligned}

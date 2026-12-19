@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "Smooth admissible trajectories satisfy one Euler–Lagrange equation for each independent generalized coordinate."
 roles:
   newtonian: { type: theorem, foundational: false, dependencies: [dalemberts-principle, lagrangian] }
+  lagrangian: { type: theorem, foundational: false, dependencies: [action] }
 ---
 ## Statement
 The physical trajectory $q(t)$ satisfies, for each $j=1,\ldots,n$,
@@ -19,7 +20,7 @@ $$
 $$
 and the $\delta q_j$ are independent fixed-time virtual variations.
 
-## Derivation
+## Derivation (newtonian)
 For $\mathbf r_i=\mathbf r_i(q,t)$, the kinetic identity is
 $$
 \sum_i m_i\ddot{\mathbf r}_i\cdot\delta\mathbf r_i

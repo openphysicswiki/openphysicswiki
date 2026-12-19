@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "The generalized momentum conjugate to a coordinate is the Lagrangian's derivative with respect to that coordinate's velocity."
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [lagrangian] }
+  lagrangian: { type: definition, foundational: false, dependencies: [generalized-coordinates, lagrangian] }
 ---
 ## Statement
 The generalized momentum $p_j$ conjugate to coordinate $q_j$ is

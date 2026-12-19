@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "The Lagrangian is kinetic energy minus potential energy expressed in generalized coordinates and velocities."
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [kinetic-energy, potential-energy, generalized-coordinates] }
+  lagrangian: { type: definition, foundational: true, dependencies: [] }
 ---
 ## Statement
 For independent generalized coordinates $q=(q_1,\ldots,q_n)$, the Lagrangian is

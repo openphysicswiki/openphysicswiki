@@ -5,6 +5,7 @@ field: classical-mechanics
 summary: "Generalized coordinates are independent parameters describing every configuration allowed by holonomic constraints."
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [kinematics] }
+  lagrangian: { type: definition, foundational: true, dependencies: [] }
 ---
 ## Statement
 A set $q=(q_1,\ldots,q_n)$ of $n$ independent generalized coordinates specifies every allowed configuration of an $N$-particle system through
