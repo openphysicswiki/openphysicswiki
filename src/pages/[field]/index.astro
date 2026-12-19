@@ -6,8 +6,8 @@ import EntryFilters from "../../components/EntryFilters.astro";
 import GraphLegend from "../../components/GraphLegend.astro";
 import TypeBadge from "../../components/TypeBadge.astro";
 import { FIELDS } from "../../data/fields";
-import { defaultFramework, getFramework } from "../../data/frameworks";
-import { getEntries, graphEntries, primaryRole, entryUrl, type Entry } from "../../lib/entries";
+import { defaultFramework, frameworksForField } from "../../data/frameworks";
+import { getEntries, graphEntries, entryUrl, type Entry } from "../../lib/entries";
 import { DependencyGraph as MechanicsGraph } from "../../lib/graph";
 
 export async function getStaticPaths() {
@@ -24,13 +24,18 @@ interface Props {
 }
 const { field, entries } = Astro.props;
 const fieldEntries = entries.filter((entry) => entry.data.field === field.slug);
-// The map shows the field's default framework; a framework switcher comes with the second framework.
-// Local review: PUBLIC_MAP_FRAMEWORK=lagrangian shows another framework of this field.
-const override = getFramework(import.meta.env.PUBLIC_MAP_FRAMEWORK ?? "");
-const framework = override?.field === field.slug ? override : defaultFramework(field.slug);
-const graph = new MechanicsGraph(framework ? graphEntries(entries, framework.slug) : []);
-const visible = new Set(fieldEntries.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug)));
-const foundationalCount = fieldEntries.filter((entry) => primaryRole(entry).foundational).length;
+// One view per framework of the field: stats, map and entry list. The default framework comes first
+// and is shown until the reader switches (the choice is kept in the URL hash).
+const preferred = defaultFramework(field.slug)?.slug;
+const views = frameworksForField(field.slug)
+  .sort((x, y) => Number(y.slug === preferred) - Number(x.slug === preferred))
+  .map((framework) => {
+    const graph = new MechanicsGraph(graphEntries(entries, framework.slug));
+    const members = fieldEntries.filter((entry) => entry.data.roles[framework.slug]);
+    const visible = new Set(members.map((entry) => entry.data.slug).filter((slug) => graph.byId.has(slug)));
+    const roleOf = (entry: Entry) => entry.data.roles[framework.slug]!;
+    return { framework, graph, members, visible, roleOf, foundational: members.filter((entry) => roleOf(entry).foundational).length };
+  });
 ---
 <BaseLayout title={field.name} description={field.description} wide>
   <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: field.name }]} />
@@ -42,44 +47,60 @@ const foundationalCount = fieldEntries.filter((entry) => primaryRole(entry).foun
           <h1>{field.name}</h1>
           <p class="lede">{field.description}</p>
         </div>
-        <dl class="field-stats">
-          <div><dt>Entries</dt><dd>{fieldEntries.length}</dd></div>
-          <div><dt>Foundational</dt><dd>{foundationalCount}</dd></div>
-        </dl>
+        {views.map((view, index) => (
+          <dl class="field-stats" data-framework-view={view.framework.slug} hidden={index > 0}>
+            <div><dt>Entries</dt><dd>{view.members.length}</dd></div>
+            <div><dt>Foundational</dt><dd>{view.foundational}</dd></div>
+          </dl>
+        ))}
       </header>
 
-      <section class="map-section" aria-labelledby="map-heading">
-        <div class="map-heading-row">
-          <div>
-            <h2 id="map-heading">Dependency map</h2>
-            <p>Follow any result back to its foundations—or forward to what it unlocks.</p>
-          </div>
-          <GraphLegend />
+      {views.length > 1 && (
+        <div class="framework-switch" role="group" aria-label="Framework" data-framework-switch>
+          {views.map((view, index) => (
+            <button type="button" data-framework={view.framework.slug} aria-pressed={index === 0 ? "true" : "false"} title={view.framework.description}>
+              {view.framework.name}
+            </button>
+          ))}
         </div>
-        <DependencyGraph graph={graph} visible={visible} label={`${field.name} dependency graph`} />
-      </section>
-
-      {fieldEntries.length > 0 && (
-        <section class="entry-index" aria-labelledby="index-heading">
-          <div class="index-heading-row">
-            <h2 id="index-heading">All entries</h2>
-            <span>Alphabetical · dependencies shown on each page</span>
-          </div>
-          <EntryFilters entries={fieldEntries.map((entry) => ({ type: primaryRole(entry).type }))} />
-          <ol class="entry-list" id="entry-list">
-            {fieldEntries.map((entry, index) => (
-              <li data-entry-type={primaryRole(entry).type}>
-                <span class="entry-number">{String(index + 1).padStart(2, "0")}</span>
-                <a href={entryUrl(entry)}>
-                  <span class="entry-list-title">{entry.data.title}</span>
-                  <span class="entry-list-summary">{entry.data.summary}</span>
-                </a>
-                <TypeBadge type={primaryRole(entry).type} />
-              </li>
-            ))}
-          </ol>
-        </section>
       )}
+
+      {views.map((view, index) => (
+        <div class="framework-view" data-framework-view={view.framework.slug} hidden={index > 0}>
+          <section class="map-section" aria-labelledby={`map-heading-${view.framework.slug}`}>
+            <div class="map-heading-row">
+              <div>
+                <h2 id={`map-heading-${view.framework.slug}`}>Dependency map{views.length > 1 && <span class="map-framework">: {view.framework.name}</span>}</h2>
+                <p>Follow any result back to its foundations—or forward to what it unlocks. Larger nodes carry more of the map.</p>
+              </div>
+              <GraphLegend />
+            </div>
+            <DependencyGraph graph={view.graph} visible={view.visible} label={`${field.name} dependency graph, ${view.framework.name}`} sizeByImportance />
+          </section>
+
+          {view.members.length > 0 && (
+            <section class="entry-index" aria-labelledby={`index-heading-${view.framework.slug}`}>
+              <div class="index-heading-row">
+                <h2 id={`index-heading-${view.framework.slug}`}>All entries</h2>
+                <span>Alphabetical · dependencies shown on each page</span>
+              </div>
+              <EntryFilters entries={view.members.map((entry) => ({ type: view.roleOf(entry).type }))} controls={`entry-list-${view.framework.slug}`} />
+              <ol class="entry-list" id={`entry-list-${view.framework.slug}`}>
+                {view.members.map((entry, index) => (
+                  <li data-entry-type={view.roleOf(entry).type}>
+                    <span class="entry-number">{String(index + 1).padStart(2, "0")}</span>
+                    <a href={entryUrl(entry)}>
+                      <span class="entry-list-title">{entry.data.title}</span>
+                      <span class="entry-list-summary">{entry.data.summary}</span>
+                    </a>
+                    <TypeBadge type={view.roleOf(entry).type} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+      ))}
     </>
   ) : (
     <section class="under-construction">
@@ -96,7 +117,39 @@ const foundationalCount = fieldEntries.filter((entry) => primaryRole(entry).foun
   )}
 </BaseLayout>
 
+<script>
+  const switcher = document.querySelector<HTMLElement>("[data-framework-switch]");
+  if (switcher) {
+    const buttons = [...switcher.querySelectorAll<HTMLButtonElement>("button[data-framework]")];
+    const views = [...document.querySelectorAll<HTMLElement>("[data-framework-view]")];
+    const known = new Set(buttons.map((button) => button.dataset.framework!));
+    const show = (framework: string) => {
+      views.forEach((view) => (view.hidden = view.dataset.frameworkView !== framework));
+      buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.framework === framework)));
+    };
+    const fromHash = () => {
+      const framework = decodeURIComponent(location.hash.slice(1));
+      show(known.has(framework) ? framework : buttons[0].dataset.framework!);
+    };
+    switcher.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("button[data-framework]");
+      if (!button) return;
+      history.replaceState(null, "", `#${button.dataset.framework}`);
+      show(button.dataset.framework!);
+    });
+    window.addEventListener("hashchange", fromHash);
+    fromHash();
+  }
+</script>
+
 <style>
+  .framework-switch { display: inline-flex; gap: 0.25rem; margin: 0 0 1.5rem; padding: 0.25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+  .framework-switch button { border: 0; border-radius: 999px; padding: 0.4rem 0.95rem; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600; }
+  .framework-switch button:hover { color: var(--text); }
+  .framework-switch button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+  .framework-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .map-framework { color: var(--muted); font-weight: 500; }
+  [data-framework-view][hidden] { display: none; }
   .field-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; padding: 2.5rem 0 3.5rem; }
   .field-header h1 { font-size: clamp(2.5rem, 5vw, 4rem); }
   .field-header .lede { margin-bottom: 0; }
