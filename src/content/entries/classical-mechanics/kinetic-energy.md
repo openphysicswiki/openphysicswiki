@@ -3,6 +3,7 @@ title: "Kinetic energy"
 slug: kinetic-energy
 field: classical-mechanics
 summary: "Kinetic energy is one half of a particle's mass times the square of its speed."
+symbols: ["T"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [kinematics] }
 ---

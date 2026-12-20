@@ -3,6 +3,7 @@ title: "Lagrangian"
 slug: lagrangian
 field: classical-mechanics
 summary: "The Lagrangian is kinetic energy minus potential energy expressed in generalized coordinates and velocities."
+symbols: ["L", "q"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [kinetic-energy, potential-energy, generalized-coordinates] }
 ---

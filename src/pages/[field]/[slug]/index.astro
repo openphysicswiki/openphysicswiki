@@ -35,8 +35,21 @@ const graph = new GraphModel(graphEntries(entries, framework));
 const visible = graph.neighborhood(entry.data.slug);
 const ancestors = graph.ancestors(entry.data.slug);
 const descendants = graph.descendants(entry.data.slug);
+// Symbols introduced by definitions this entry rests on, nearest definition first, so the nearest one wins a clash.
+const symbolOwner: Record<string, string> = {};
+const definitionSlugs = graph.layers(ancestors).flat().reverse().filter((slug) => graph.byId.get(slug)?.type === "definition");
+for (const slug of definitionSlugs) {
+  for (const symbol of bySlug.get(slug)?.data.symbols ?? []) symbolOwner[symbol] ??= slug;
+}
+const panelDefinitions = await Promise.all(
+  [...new Set(Object.values(symbolOwner))].map(async (slug) => {
+    const definition = bySlug.get(slug)!;
+    return { definition, Content: (await render(definition)).Content };
+  }),
+);
 ---
 <BaseLayout title={entry.data.title} description={entry.data.summary} wide>
+  <div class="entry-layout" data-entry-layout data-symbols={JSON.stringify(symbolOwner)}>
   <article class="entry" data-pagefind-body data-pagefind-meta={`field:${field.name}`}>
     <Breadcrumbs items={[
       { label: "Home", href: "/" },
@@ -78,6 +91,20 @@ const descendants = graph.descendants(entry.data.slug);
       </section>
     )}
   </article>
+  {panelDefinitions.length > 0 && <p class="def-tip">Not sure about a variable? Try clicking it!</p>}
+  <aside class="def-panel" aria-label="Definition" inert>
+    <div class="def-panel-inner">
+      <button type="button" class="def-close" aria-label="Close definition">×</button>
+      {panelDefinitions.map(({ definition, Content }) => (
+        <section class="def" data-def={definition.data.slug} hidden>
+          <p class="def-kind">Definition</p>
+          <h2><a href={entryUrl(definition)}>{definition.data.title}</a></h2>
+          <div class="prose def-body"><Content /></div>
+        </section>
+      ))}
+    </div>
+  </aside>
+  </div>
 
   <section class="entry-map" aria-labelledby="entry-map-heading">
     <div class="entry-map-heading">
@@ -98,6 +125,39 @@ const descendants = graph.descendants(entry.data.slug);
 </BaseLayout>
 
 <style>
+  /* The article sits on the left. A tip waits in the right column; clicking a symbol swaps it for that symbol's definition. */
+  .entry-layout { position: relative; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  /* The breadcrumbs, title and summary span the full width; the text and the definitions split below them. */
+  .entry { display: contents; }
+  .entry > :global(*) { grid-column: 1 / -1; }
+  .entry > :global(.prose), .entry > :global(.entry-relations) { grid-column: 1; }
+  .entry :global(p) { max-width: none; }
+  .def-tip { grid-column: 2; grid-row: 3 / span 2; align-self: start; position: sticky; top: 1.5rem; /* start level with the "Statement" line: the .prose h2 top margin (2.4rem) plus its padding (0.7rem) */ margin: calc(2.4rem + 0.7rem) 0 0 2.5rem; padding-left: 1.4rem; border-left: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; line-height: 1.5; transition: opacity 0.2s; }
+  [data-open] > .def-tip { opacity: 0; visibility: hidden; }
+  .def-panel { grid-column: 2; grid-row: 3 / span 2; position: absolute; top: var(--def-top, 0px); left: 0; right: 0; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s, top 0.2s ease; }
+  [data-open] > .def-panel { opacity: 1; visibility: visible; }
+  .def-panel-inner { box-sizing: border-box; position: relative; max-height: calc(100vh - 3rem); overflow-y: auto; margin-left: 2.5rem; padding: 0 0 0 1.4rem; border-left: 1px solid var(--line); }
+  .def-close { position: absolute; top: -0.2rem; right: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1.4rem; line-height: 1; }
+  .def-close:hover { color: var(--text); }
+  .def-kind { margin: 0 0 0.3rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; }
+  .def h2 { margin: 0 0 0.6rem; font-size: 1.15rem; letter-spacing: -0.01em; }
+  .def h2 a { color: var(--text); text-decoration: none; }
+  .def h2 a:hover { text-decoration: underline; }
+  .def-body { font-size: 0.95rem; line-height: 1.65; }
+  .def-body :global(p) { margin: 0.5rem 0; }
+  /* Only the Statement section: hide the first heading and everything from the second heading on. */
+  .def-body :global(h2), .def-body :global(h2 ~ h2 ~ *) { display: none; }
+  .def-body :global(.katex-display) { overflow-x: auto; overflow-y: hidden; margin: 0.6rem 0; }
+  .entry-layout :global(.sym) { cursor: pointer; }
+  @media (max-width: 70rem) {
+    .entry-layout { display: block; }
+    .def-tip { display: none; }
+    .def-panel { position: fixed; z-index: 20; inset: auto 0 0 0; max-height: 60vh; transform: translateY(100%); background: var(--surface); border-top: 1px solid var(--line); transition: transform 0.25s ease, visibility 0.25s; opacity: 1; }
+    [data-open] > .def-panel { transform: none; }
+    .def-panel-inner { width: auto; max-height: 60vh; margin: 0; padding: 1.2rem 1.5rem; border-left: 0; }
+    .def-close { top: 0.6rem; right: 1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .def-tip, .def-panel { transition: none; } }
   .entry-header { padding: 1.2rem 0 1.5rem; }
   .entry-labels { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1.2rem; }
   .foundational-badge { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent); font-size: 0.7rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -121,3 +181,62 @@ const descendants = graph.descendants(entry.data.slug);
     .entry-map-heading { align-items: flex-start; flex-direction: column; gap: 0.5rem; }
   }
 </style>
+
+<script>
+  // Make symbols in rendered math clickable when a definition introduces them, and show that definition beside the article.
+  const layout = document.querySelector<HTMLElement>("[data-entry-layout]");
+  if (layout) {
+    const owners: Record<string, string> = JSON.parse(layout.dataset.symbols ?? "{}");
+    const panel = layout.querySelector<HTMLElement>(".def-panel")!;
+    let active: HTMLElement | null = null;
+
+    for (const glyph of layout.querySelectorAll<HTMLElement>(".katex-html span.mord")) {
+      if (glyph.children.length > 0) continue;
+      const symbol = glyph.textContent ?? "";
+      const owner = owners[symbol];
+      if (!owner || glyph.closest(`[data-def="${owner}"]`)) continue;
+      glyph.classList.add("sym");
+      glyph.dataset.def = owner;
+      glyph.tabIndex = 0;
+      glyph.setAttribute("role", "button");
+      glyph.setAttribute("aria-pressed", "false");
+      glyph.setAttribute("aria-label", `Show the definition that introduces ${symbol}`);
+    }
+
+    const close = () => {
+      layout.removeAttribute("data-open");
+      panel.setAttribute("inert", "");
+      active?.setAttribute("aria-pressed", "false");
+      active?.focus();
+      active = null;
+    };
+    const open = (glyph: HTMLElement) => {
+      active?.setAttribute("aria-pressed", "false");
+      active = glyph;
+      glyph.setAttribute("aria-pressed", "true");
+      for (const section of panel.querySelectorAll<HTMLElement>("[data-def]")) section.hidden = section.dataset.def !== glyph.dataset.def;
+      panel.querySelector(".def-panel-inner")!.scrollTop = 0;
+      layout.setAttribute("data-open", "");
+      panel.removeAttribute("inert");
+      // Line the definition up with the row that was clicked, without running past the end of the article.
+      const bodyTop = layout.querySelector(".prose")!.getBoundingClientRect().top;
+      const row = glyph.getBoundingClientRect().top - bodyTop;
+      const room = layout.getBoundingClientRect().bottom - bodyTop - panel.offsetHeight;
+      panel.style.setProperty("--def-top", `${Math.max(0, Math.min(row, room))}px`);
+    };
+
+    layout.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const glyph = target.closest<HTMLElement>(".sym");
+      if (glyph) return glyph === active ? close() : open(glyph);
+      if (target.closest(".def-close")) close();
+    });
+    layout.addEventListener("keydown", (event) => {
+      const glyph = (event.target as HTMLElement).closest<HTMLElement>(".sym");
+      if (glyph && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        glyph === active ? close() : open(glyph);
+      } else if (event.key === "Escape" && active) close();
+    });
+  }
+</script>

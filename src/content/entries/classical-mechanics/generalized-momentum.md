@@ -3,6 +3,7 @@ title: "Generalized momentum"
 slug: generalized-momentum
 field: classical-mechanics
 summary: "The generalized momentum conjugate to a coordinate is the Lagrangian's derivative with respect to that coordinate's velocity."
+symbols: ["p"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [lagrangian] }
 ---

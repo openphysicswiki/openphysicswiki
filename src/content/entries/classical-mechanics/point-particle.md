@@ -3,6 +3,7 @@ title: "Point particle"
 slug: point-particle
 field: classical-mechanics
 summary: "A point particle is a body modeled by its position and scalar properties, with its spatial extent neglected."
+symbols: ["r", "m"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [] }
 ---

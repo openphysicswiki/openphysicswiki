@@ -3,6 +3,7 @@ title: "Potential energy"
 slug: potential-energy
 field: classical-mechanics
 summary: "Potential energy changes by minus the work done by its conservative force and is fixed up to an additive constant."
+symbols: ["U"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [conservative-force] }
 ---

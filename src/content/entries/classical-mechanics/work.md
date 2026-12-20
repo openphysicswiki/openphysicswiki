@@ -3,6 +3,7 @@ title: "Work"
 slug: work
 field: classical-mechanics
 summary: "Work is the line integral of force along a particle's trajectory."
+symbols: ["W"]
 roles:
   newtonian: { type: definition, foundational: true, dependencies: [newtons-second-law, kinematics] }
 ---

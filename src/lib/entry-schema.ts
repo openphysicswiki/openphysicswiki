@@ -42,6 +42,8 @@ export const entrySchema = z
     slug: slugSchema,
     field: slugSchema,
     summary: z.string().trim().min(1),
+    /** Math symbols this entry introduces, as rendered (e.g. "q", "L"). Clicking one in an article opens this entry beside it. */
+    symbols: z.array(z.string().trim().min(1)).default([]),
     // Keys are framework slugs. Registration and field membership are checked by check-content
     // (which also runs before every build), so tests can supply their own framework registry.
     roles: z
